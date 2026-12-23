@@ -1,4 +1,5 @@
 import { useRouter } from "expo-router";
+import { memo } from "react";
 import { Pressable, StyleSheet, Text } from "react-native";
 
 const EventCard = ({ id, title, startTime, outcomes = [] }) => {
@@ -52,4 +53,4 @@ const styles = StyleSheet.create({
   }
 });
 
-export default EventCard;
+export default memo(EventCard);

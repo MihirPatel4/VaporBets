@@ -1,8 +1,10 @@
 import { Redirect, useFocusEffect } from 'expo-router';
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, FlatList, StyleSheet, Text, View } from 'react-native';
 import { apiRequest, subscribeToLiveUpdates } from '../../lib/auth';
 import EventCard from '../../components/EventCard';
+
+const getEventKey = (event) => String(event.id);
 
 const App = () => {
   const [events, setEvents] = useState([]);
@@ -11,6 +13,22 @@ const App = () => {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [hasError, setHasError] = useState(false);
   const [hasLiveUpdateError, setHasLiveUpdateError] = useState(false);
+
+  const visibleEvents = useMemo(
+    () => events.filter((event) => event.status !== 'COMPLETED'),
+    [events]
+  );
+  const renderEvent = useCallback(({ item }) => {
+    const moneylineMarket = item.markets?.find((market) => market.sportsMarketType === 'moneyline');
+    return (
+      <EventCard
+        id={item.id}
+        title={item.title}
+        startTime={item.start_time}
+        outcomes={moneylineMarket?.outcomes}
+      />
+    );
+  }, []);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -63,12 +81,20 @@ const App = () => {
 
           return {
             ...event,
-            markets: event.markets?.map(market => ({
-              ...market,
-              outcomes: market.outcomes?.map(outcome => (
-                String(outcome.id) === String(update.outcomeId) ? { ...outcome, probability: update.probability } : outcome
-              )),
-            })),
+            markets: event.markets?.map((market) => {
+              if (!market.outcomes?.some((outcome) => String(outcome.id) === String(update.outcomeId))) {
+                return market;
+              }
+
+              return {
+                ...market,
+                outcomes: market.outcomes.map((outcome) => (
+                  String(outcome.id) === String(update.outcomeId)
+                    ? { ...outcome, probability: update.probability }
+                    : outcome
+                )),
+              };
+            }),
           };
         }));
       };
@@ -126,28 +152,16 @@ const App = () => {
     );
   }
 
-  const visibleEvents = events.filter((event) => event.status !== 'COMPLETED');
-
   return (
     <FlatList
       contentContainerStyle={visibleEvents.length === 0 ? styles.centered : styles.list}
       data={visibleEvents}
-      keyExtractor={(event) => String(event.id)}
+      keyExtractor={getEventKey}
       ListEmptyComponent={<Text>No sports events are available.</Text>}
       ListHeaderComponent={
         hasLiveUpdateError ? <Text style={styles.liveUpdateError}>Live updates disconnected. Reconnecting...</Text> : null
       }
-      renderItem={({ item }) => {
-        const moneylineMarket = item.markets?.find((market) => market.sportsMarketType === 'moneyline');
-        return (
-          <EventCard 
-            id={item.id}
-            title={item.title}
-            startTime={item.start_time}
-            outcomes={moneylineMarket?.outcomes ?? []}
-          />
-        );
-      }}
+      renderItem={renderEvent}
     />
   );
 };
